@@ -1,0 +1,23 @@
+name: La CI vérifie l’application
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-build:
+    runs-on: macos-26
+    steps:
+      - name: Le dépôt est récupéré
+        uses: actions/checkout@v4
+      - name: La version de Swift est affichée
+        run: swift --version
+      - name: Les tests sont exécutés
+        run: swift test
+      - name: Le parcours déterministe est vérifié
+        run: Scripts/check-behavior.sh
+      - name: Le bundle Apple Silicon est construit
+        run: Scripts/build-app.sh
