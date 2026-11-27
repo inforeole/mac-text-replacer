@@ -13,6 +13,84 @@ private let eventTapCallback: CGEventTapCallBack = { _, type, event, userInfo in
     return monitor.handle(type: type, event: event)
 }
 
+final class PasteboardReplacementSession: @unchecked Sendable {
+    private struct ItemSnapshot {
+        let representations: [(type: NSPasteboard.PasteboardType, data: Data)]
+    }
+
+    private var pasteboard: NSPasteboard?
+    private var snapshot: [ItemSnapshot] = []
+    private var temporaryChangeCount: Int?
+
+    func begin(replacement: String, on pasteboard: NSPasteboard) -> Bool {
+        guard self.pasteboard == nil else {
+            return false
+        }
+
+        let originalChangeCount = pasteboard.changeCount
+        var snapshot: [ItemSnapshot] = []
+        for item in pasteboard.pasteboardItems ?? [] {
+            var representations: [(type: NSPasteboard.PasteboardType, data: Data)] = []
+            for type in item.types {
+                guard let data = item.data(forType: type) else {
+                    return false
+                }
+                let detachedData = data.withUnsafeBytes { Data($0) }
+                representations.append((type: type, data: detachedData))
+            }
+            snapshot.append(ItemSnapshot(representations: representations))
+        }
+
+        guard pasteboard.changeCount == originalChangeCount else {
+            return false
+        }
+
+        self.pasteboard = pasteboard
+        self.snapshot = snapshot
+        temporaryChangeCount = pasteboard.clearContents()
+        guard pasteboard.setString(replacement, forType: .string) else {
+            restoreIfUnchanged()
+            return false
+        }
+        temporaryChangeCount = pasteboard.changeCount
+        return true
+    }
+
+    func restoreIfUnchanged() {
+        defer {
+            pasteboard = nil
+            snapshot = []
+            temporaryChangeCount = nil
+        }
+        guard let pasteboard,
+              let temporaryChangeCount,
+              pasteboard.changeCount == temporaryChangeCount else {
+            return
+        }
+
+        var items: [NSPasteboardItem] = []
+        for itemSnapshot in snapshot {
+            let item = NSPasteboardItem()
+            for representation in itemSnapshot.representations {
+                guard item.setData(representation.data, forType: representation.type) else {
+                    return
+                }
+            }
+            items.append(item)
+        }
+
+        // Preparing representations may take time; check ownership again before clearing.
+        guard pasteboard.changeCount == temporaryChangeCount else {
+            return
+        }
+        pasteboard.clearContents()
+        guard !items.isEmpty else {
+            return
+        }
+        pasteboard.writeObjects(items)
+    }
+}
+
 final class EventMonitor: @unchecked Sendable {
     private static let logger = Logger(
         subsystem: "app.mactextreplacer.local",
@@ -23,6 +101,7 @@ final class EventMonitor: @unchecked Sendable {
     private var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
     private var focusedElement: AXUIElement?
+    private var pasteboardSession: PasteboardReplacementSession?
     private let diagnosticsEnabled = UserDefaults.standard.bool(forKey: "diagnosticsEnabled")
 
     var isEnabled = true {
@@ -96,6 +175,8 @@ final class EventMonitor: @unchecked Sendable {
         eventTap = nil
         detector.reset()
         focusedElement = nil
+        pasteboardSession?.restoreIfUnchanged()
+        pasteboardSession = nil
     }
 
     fileprivate func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
@@ -198,6 +279,10 @@ final class EventMonitor: @unchecked Sendable {
             return false
         }
 
+        guard pasteboardSession == nil else {
+            return false
+        }
+
         var events: [CGEvent] = []
         for _ in 0..<characterCount {
             guard let keyDown = makeKeyEvent(keyCode: 51, isDown: true),
@@ -207,68 +292,51 @@ final class EventMonitor: @unchecked Sendable {
             events.append(keyDown)
             events.append(keyUp)
         }
-        guard let textEvents = makeTextEvents(replacement) else {
+        guard let pasteDown = makeKeyEvent(keyCode: 9, isDown: true, flags: .maskCommand),
+              let pasteUp = makeKeyEvent(keyCode: 9, isDown: false, flags: .maskCommand) else {
             return false
         }
-        events.append(contentsOf: textEvents)
+        events.append(pasteDown)
+        events.append(pasteUp)
+
+        let session = PasteboardReplacementSession()
+        guard session.begin(replacement: replacement, on: .general) else {
+            return false
+        }
+        // Reading promised clipboard data can delay us or display a permission prompt.
+        guard BravePolicy.allows(bundleIdentifier: NSWorkspace.shared.frontmostApplication?.bundleIdentifier),
+              let currentField = AccessibilityInspector.focusedField(),
+              currentField.descriptor.allowsTextReplacement,
+              CFEqual(currentField.element, expectedElement) else {
+            session.restoreIfUnchanged()
+            resetContext()
+            return false
+        }
+        pasteboardSession = session
 
         for event in events {
             event.post(tap: .cghidEventTap)
         }
+        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(300)) { [weak self, session] in
+            session.restoreIfUnchanged()
+            if self?.pasteboardSession === session {
+                self?.pasteboardSession = nil
+            }
+        }
         return true
     }
 
-    private func makeKeyEvent(keyCode: CGKeyCode, isDown: Bool) -> CGEvent? {
+    private func makeKeyEvent(
+        keyCode: CGKeyCode,
+        isDown: Bool,
+        flags: CGEventFlags = []
+    ) -> CGEvent? {
         guard let event = CGEvent(keyboardEventSource: nil, virtualKey: keyCode, keyDown: isDown) else {
             return nil
         }
+        event.flags = flags
         event.setIntegerValueField(.eventSourceUserData, value: syntheticEventMarker)
         return event
-    }
-
-    private func makeTextEvents(_ text: String) -> [CGEvent]? {
-        var events: [CGEvent] = []
-        var chunk = ""
-        var unitCount = 0
-
-        for scalar in text.unicodeScalars {
-            let scalarText = String(scalar)
-            let scalarUnitCount = scalarText.utf16.count
-            if unitCount > 0, unitCount + scalarUnitCount > 16 {
-                guard let chunkEvents = makeTextChunkEvents(chunk) else {
-                    return nil
-                }
-                events.append(contentsOf: chunkEvents)
-                chunk.removeAll(keepingCapacity: true)
-                unitCount = 0
-            }
-            chunk.append(contentsOf: scalarText)
-            unitCount += scalarUnitCount
-        }
-
-        if !chunk.isEmpty {
-            guard let chunkEvents = makeTextChunkEvents(chunk) else {
-                return nil
-            }
-            events.append(contentsOf: chunkEvents)
-        }
-        return events
-    }
-
-    private func makeTextChunkEvents(_ text: String) -> [CGEvent]? {
-        let units = Array(text.utf16)
-        var events: [CGEvent] = []
-        for isDown in [true, false] {
-            guard let event = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: isDown) else {
-                return nil
-            }
-            event.setIntegerValueField(.eventSourceUserData, value: syntheticEventMarker)
-            units.withUnsafeBufferPointer { buffer in
-                event.keyboardSetUnicodeString(stringLength: buffer.count, unicodeString: buffer.baseAddress)
-            }
-            events.append(event)
-        }
-        return events
     }
 
     private func resetContext() {
