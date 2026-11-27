@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationServices
 import MacTextReplacerCore
+import OSLog
 
 private let syntheticEventMarker: Int64 = 0x4D_54_52_01
 
@@ -13,10 +14,16 @@ private let eventTapCallback: CGEventTapCallBack = { _, type, event, userInfo in
 }
 
 final class EventMonitor: @unchecked Sendable {
+    private static let logger = Logger(
+        subsystem: "app.mactextreplacer.local",
+        category: "EventMonitor"
+    )
+
     private var detector: ShortcutDetector
     private var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
     private var focusedElement: AXUIElement?
+    private let diagnosticsEnabled = UserDefaults.standard.bool(forKey: "diagnosticsEnabled")
 
     var isEnabled = true {
         didSet {
@@ -60,6 +67,9 @@ final class EventMonitor: @unchecked Sendable {
             callback: eventTapCallback,
             userInfo: pointer
         ) else {
+            diagnostic(
+                "start failed: event tap unavailable listen=\(CGPreflightListenEventAccess()) post=\(CGPreflightPostEventAccess()) accessibility=\(AXIsProcessTrusted())"
+            )
             return false
         }
 
@@ -68,6 +78,9 @@ final class EventMonitor: @unchecked Sendable {
         runLoopSource = source
         CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
         CGEvent.tapEnable(tap: tap, enable: true)
+        diagnostic(
+            "start succeeded: listen=\(CGPreflightListenEventAccess()) post=\(CGPreflightPostEventAccess()) accessibility=\(AXIsProcessTrusted())"
+        )
         return true
     }
 
@@ -87,6 +100,7 @@ final class EventMonitor: @unchecked Sendable {
 
     fileprivate func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            diagnostic("event tap was disabled and has been re-enabled")
             if let eventTap {
                 CGEvent.tapEnable(tap: eventTap, enable: true)
             }
@@ -97,33 +111,49 @@ final class EventMonitor: @unchecked Sendable {
             return Unmanaged.passUnretained(event)
         }
         if type == .leftMouseDown || type == .rightMouseDown || type == .otherMouseDown {
+            diagnostic("context reset: mouse event")
             resetContext()
             return Unmanaged.passUnretained(event)
         }
-        guard type == .keyDown, isEnabled else {
+        guard type == .keyDown else {
             return Unmanaged.passUnretained(event)
         }
-        guard BravePolicy.allows(bundleIdentifier: NSWorkspace.shared.frontmostApplication?.bundleIdentifier) else {
+        guard isEnabled else {
+            diagnostic("key ignored: monitor paused")
+            return Unmanaged.passUnretained(event)
+        }
+        let bundleIdentifier = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        guard BravePolicy.allows(bundleIdentifier: bundleIdentifier) else {
+            diagnostic("key ignored: frontmost bundle=\(bundleIdentifier ?? "nil")")
             resetContext()
             return Unmanaged.passUnretained(event)
         }
-        guard let field = AccessibilityInspector.focusedField(),
-              field.descriptor.allowsTextReplacement else {
+        guard let field = AccessibilityInspector.focusedField() else {
+            diagnostic("key ignored: no focused accessibility element")
+            resetContext()
+            return Unmanaged.passUnretained(event)
+        }
+        guard field.descriptor.allowsTextReplacement else {
+            diagnostic("key ignored: \(fieldDescription(field.descriptor))")
             resetContext()
             return Unmanaged.passUnretained(event)
         }
 
         if let focusedElement, !CFEqual(focusedElement, field.element) {
+            diagnostic("context reset: focused accessibility element changed")
             detector.reset()
         }
         focusedElement = field.element
 
         let input = textInput(for: event)
         guard case let .replace(shortcut, replacement) = detector.process(input) else {
+            diagnostic("key accepted: input=\(inputKind(input)) replacement=no")
             return Unmanaged.passUnretained(event)
         }
 
+        diagnostic("replacement requested: shortcutLength=\(shortcut.count)")
         let inserted = insert(replacement: replacement, deleting: shortcut.count, in: field.element)
+        diagnostic("replacement completed: inserted=\(inserted)")
         return inserted ? nil : Unmanaged.passUnretained(event)
     }
 
@@ -244,5 +274,29 @@ final class EventMonitor: @unchecked Sendable {
     private func resetContext() {
         detector.reset()
         focusedElement = nil
+    }
+
+    private func diagnostic(_ message: String) {
+        guard diagnosticsEnabled else {
+            return
+        }
+        Self.logger.notice("\(message, privacy: .public)")
+    }
+
+    private func inputKind(_ input: TextInput) -> String {
+        switch input {
+        case .character:
+            return "character"
+        case .space:
+            return "space"
+        case .backspace:
+            return "backspace"
+        case .navigation:
+            return "navigation"
+        }
+    }
+
+    private func fieldDescription(_ field: EditableField) -> String {
+        "field role=\(field.role ?? "nil") subrole=\(field.subrole ?? "nil") valueSettable=\(field.valueIsSettable) selectedTextSettable=\(field.selectedTextIsSettable) protected=\(field.isProtected)"
     }
 }

@@ -19,7 +19,16 @@ mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
 install -m 755 "$BIN_DIR/MacTextReplacer" "$APP_DIR/Contents/MacOS/MacTextReplacer"
 install -m 644 "$PROJECT_DIR/Resources/Info.plist" "$APP_DIR/Contents/Info.plist"
 
-codesign --force --sign - --timestamp=none "$APP_DIR"
+SIGNING_IDENTITY=${SIGNING_IDENTITY:-}
+if [ -z "$SIGNING_IDENTITY" ] && security find-identity -v -p codesigning 2>/dev/null \
+    | grep -Fq '"Mac Text Replacer Local Signing"'; then
+    SIGNING_IDENTITY='Mac Text Replacer Local Signing'
+fi
+if [ -z "$SIGNING_IDENTITY" ]; then
+    SIGNING_IDENTITY=-
+fi
+
+codesign --force --sign "$SIGNING_IDENTITY" --timestamp=none "$APP_DIR"
 find "$APP_DIR" -exec touch -h -t 200001010000 {} +
 codesign --verify --deep --strict "$APP_DIR"
 
