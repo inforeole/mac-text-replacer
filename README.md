@@ -1,6 +1,6 @@
 # Mac Text Replacer développe vos raccourcis dans Brave
 
-Mac Text Replacer transforme un raccourci suivi d’une espace en texte complet dans les champs éditables de Brave Browser.
+Mac Text Replacer transforme un raccourci suivi d’une espace en texte complet dans les champs éditables de Brave Browser, sans conserver l’espace déclencheuse.
 Vous pouvez réutiliser les remplacements configurés dans macOS ou importer un fichier plist, puis travailler sans service distant ni compte.
 
 L’application fonctionne dans la barre des menus et reste inactive dans toutes les autres applications.
@@ -47,7 +47,7 @@ La copie locale reste dans `~/Library/Application Support/Mac Text Replacer/repl
 La commande « Ouvrir le dossier de données » révèle directement ce fichier.
 
 Tapez ensuite un raccourci complet dans un champ éditable de Brave, puis tapez une espace.
-L’application remplace le raccourci et conserve l’espace.
+L’application remplace le raccourci et retire l’espace déclencheuse.
 
 Le menu permet aussi de mettre le remplacement en pause et d’activer le démarrage à l’ouverture de session.
 

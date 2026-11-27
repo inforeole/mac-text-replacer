@@ -177,7 +177,7 @@ final class EventMonitor: @unchecked Sendable {
             events.append(keyDown)
             events.append(keyUp)
         }
-        guard let textEvents = makeTextEvents(replacement + " ") else {
+        guard let textEvents = makeTextEvents(replacement) else {
             return false
         }
         events.append(contentsOf: textEvents)
