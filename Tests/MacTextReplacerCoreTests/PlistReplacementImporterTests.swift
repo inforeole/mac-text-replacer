@@ -26,3 +26,11 @@ import Testing
         Replacement(shortcut: "z", replacement: "last")
     ])
 }
+
+@Test func importRemovesTrailingWhitespaceFromReplacement() throws {
+    let plist = [["replace": "email", "with": "contact@example.com  \n"]]
+    let data = try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
+    #expect(try PlistReplacementImporter.parse(data: data) == [
+        Replacement(shortcut: "email", replacement: "contact@example.com")
+    ])
+}

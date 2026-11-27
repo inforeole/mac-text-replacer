@@ -52,6 +52,12 @@ struct BehaviorCheck {
             imported == [Replacement(shortcut: "omw", replacement: "On my way!")],
             "L’import plist a produit un catalogue incorrect."
         )
+        require(
+            ReplacementCatalog.normalized([
+                Replacement(shortcut: "email", replacement: "contact@example.com  \n")
+            ]) == [Replacement(shortcut: "email", replacement: "contact@example.com")],
+            "Les espaces de fin du remplacement n’ont pas été retirées."
+        )
 
         let secure = EditableField(
             role: "AXTextField",
