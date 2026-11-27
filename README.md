@@ -58,8 +58,9 @@ Mac Text Replacer ne collecte aucune donnée et n’effectue aucun appel réseau
 Il n’écrit aucune frappe dans un journal ou sur le disque.
 Il conserve seulement le préfixe du raccourci courant en mémoire, puis le réinitialise après une espace, une navigation, un changement de champ ou une perte de contexte autorisé.
 
-L’insertion utilise des événements Unicode et ne lit ni ne modifie le presse-papiers.
-Une copie effectuée pendant un remplacement reste donc intacte.
+L’insertion sauvegarde temporairement le contenu du presse-papiers, colle le remplacement dans Brave, puis restaure tous les formats après 300 millisecondes.
+Si une autre application modifie le presse-papiers pendant cet intervalle, Mac Text Replacer conserve la nouvelle valeur et n’écrase rien.
+Aucun contenu du presse-papiers n’est journalisé, conservé sur le disque ou envoyé sur le réseau.
 
 ## Les développeurs peuvent vérifier le projet
 
@@ -79,3 +80,5 @@ Le runtime macOS contient uniquement le menu AppKit, l’inspection Accessibilit
 ## La licence MIT autorise la réutilisation
 
 Mac Text Replacer est distribué sous la [licence MIT](LICENSE).
+
+© 2026 [Inforeole.fr](https://inforeole.fr)

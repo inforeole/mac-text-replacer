@@ -7,7 +7,7 @@ Les instructions globales du poste s’appliquent avant ce fichier.
 Le runtime ne traite les frappes que lorsque Brave stable, beta ou nightly est au premier plan.
 Il refuse les champs sécurisés et les éléments dont l’éditabilité Accessibility (Accessibilité) n’est pas confirmée.
 Il ne journalise et ne persiste aucune frappe.
-Il n’accède jamais au presse-papiers et n’effectue aucun appel réseau.
+Il utilise brièvement le presse-papiers pour coller un remplacement, restaure tous ses formats si aucune autre application ne l’a modifié et n’effectue aucun appel réseau.
 Les événements synthétiques portent un marqueur et le tap les ignore.
 
 ## La logique reste séparée du runtime
