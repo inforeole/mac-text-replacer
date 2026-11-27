@@ -26,13 +26,14 @@ Vous pouvez aussi construire le bundle sans l’installer :
 Scripts/build-app.sh
 ```
 
-## Vous devez accorder l’accès à Accessibility
+## Vous devez accorder les accès nécessaires à la saisie
 
-Au premier lancement, macOS ouvre la demande d’autorisation Accessibility (Accessibilité).
-Ouvrez Réglages Système, puis Confidentialité et sécurité, puis Accessibilité, et activez Mac Text Replacer.
+Au premier lancement, macOS ouvre les demandes nécessaires pour écouter le raccourci et insérer son remplacement.
+Ouvrez Réglages Système, puis Confidentialité et sécurité.
+Activez Mac Text Replacer dans « Contrôle de l’appareil et accès aux données » et dans « Surveillance de l’entrée ».
 Relancez ensuite l’application si macOS ne rend pas l’autorisation immédiatement disponible.
 
-Cette permission permet à l’application de confirmer qu’un champ accepte du texte et de remplacer le raccourci.
+Ces permissions permettent à l’application de confirmer qu’un champ accepte du texte, d’écouter le raccourci dans Brave et d’insérer son remplacement.
 L’application refuse les champs sécurisés et tout élément dont l’éditabilité ne peut pas être confirmée.
 
 ## Vous pouvez importer vos remplacements

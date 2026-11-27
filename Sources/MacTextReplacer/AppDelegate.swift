@@ -23,13 +23,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             showError(title: "Les données locales sont indisponibles", error: error)
         }
 
-        requestAccessibilityPermission()
+        requestRequiredPermissions()
         let monitor = EventMonitor(replacements: replacements)
         self.monitor = monitor
         if !monitor.start() {
             showMessage(
                 title: "L’autorisation est requise",
-                message: "Autorisez Mac Text Replacer dans Réglages Système > Confidentialité et sécurité > Accessibilité, puis relancez l’application."
+                message: "Autorisez Mac Text Replacer dans Réglages Système > Confidentialité et sécurité > Contrôle de l’appareil et accès aux données, ainsi que dans Surveillance de l’entrée, puis relancez l’application."
             )
         }
     }
@@ -148,9 +148,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApplication.shared.terminate(nil)
     }
 
-    private func requestAccessibilityPermission() {
+    private func requestRequiredPermissions() {
         let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
         _ = AXIsProcessTrustedWithOptions(options)
+        if !CGPreflightListenEventAccess() {
+            _ = CGRequestListenEventAccess()
+        }
+        if !CGPreflightPostEventAccess() {
+            _ = CGRequestPostEventAccess()
+        }
     }
 
     private func showError(title: String, error: Error) {
